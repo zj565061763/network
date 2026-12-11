@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.sd.lib.network.FNetwork
 import com.sd.lib.network.NetworkState
-import com.sd.lib.network.debounceNoneNetwork
 import kotlinx.coroutines.launch
 
 /**
@@ -17,9 +16,9 @@ class SampleNetwork : ComponentActivity() {
     super.onCreate(savedInstanceState)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       lifecycleScope.launch {
-        FNetwork.networkFlow
-          .debounceNoneNetwork()
-          .collect { networkState -> networkState.log() }
+        FNetwork.networkFlow().collect { networkState ->
+          networkState.log()
+        }
       }
     }
   }

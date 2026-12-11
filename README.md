@@ -55,8 +55,8 @@ data class NetworkState(
 
 ```kotlin
 lifecycleScope.launch {
-  // 无防抖可使用 FNetwork.isConnectedFlow
-  FNetwork.isConnectedDebouncedFlow().collect { isConnected ->
+  // 默认未连接防抖 500ms，传 0 则不防抖
+  FNetwork.isConnectedFlow().collect { isConnected ->
     // 监听网络是否已连接
   }
 }
@@ -64,16 +64,14 @@ lifecycleScope.launch {
 
 # 监听当前网络状态
 
-- 要求 Android 8.0（API 26）及以上（仅监听是否已连接可使用支持 API 24+ 的 `FNetwork.isConnectedFlow` 或 `FNetwork.isConnectedDebouncedFlow()`）。
+- 要求 Android 8.0（API 26）及以上（仅监听是否已连接可使用支持 API 24+ 的 `FNetwork.isConnectedFlow()`）。
 
 ```kotlin
 lifecycleScope.launch {
-  FNetwork.networkFlow
-    // 如果无网络则debounce
-    .debounceNoneNetwork()
-    .collect { networkState ->
-      // 监听当前网络状态
-    }
+  // 默认无网络防抖 500ms，传 0 则不防抖
+  FNetwork.networkFlow().collect { networkState ->
+    // 监听当前网络状态
+  }
 }
 ```
 

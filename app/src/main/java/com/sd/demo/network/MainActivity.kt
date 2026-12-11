@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
       AppTheme {
         Content(
           listActivity = listOf(
+            SampleNetworkConnected::class.java,
             SampleNetwork::class.java,
             SampleNetworks::class.java,
             SampleWaitNetwork::class.java,

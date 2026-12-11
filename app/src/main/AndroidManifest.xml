@@ -22,6 +22,7 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".SampleNetworkConnected" />
         <activity android:name=".SampleNetwork" />
         <activity android:name=".SampleNetworks" />
         <activity android:name=".SampleWaitNetwork" />
