@@ -46,7 +46,7 @@
 - 各状态流在同一把局部锁内维护 `hasCallbackValue` 标志并发射数据，确保注册成功后的初始快照不会覆盖系统回调已推送的最新状态，注册失败重试期间则持续刷新快照。
 - 所有 `NetworkCallback` 回调方法内均不调用 `getNetworkCapabilities` 等同步方法以避免跨进程查询竞态，`defaultNetworkFlow` 与 `allNetworksFlow` 仅通过 `onCapabilitiesChanged` 与 `onLost` 更新状态，因此 `networkFlow`、`networksFlow` 与 `awaitNetwork` 仅面向 Android 8.0（API 26+），在 API 24–25 上不做 `onAvailable` 兼容兜底。
 - `defaultNetworkFlow` 使用 `registerDefaultNetworkCallback` 跟踪系统默认网络，收到 `onCapabilitiesChanged` 时更新状态，收到 `onLost` 时置为 `NetworkStateNone`。
-- `allNetworksFlow` 使用 `NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()` 注册回调（包含 VPN 网络）并以 `MutableMap<Network, NetworkState>` 维护所有已连接网络，注册成功且回调尚未到达时先发射 `emptyList()` 以保持单一数据源（避免多网络或 VPN 下列表跳变），仅在注册失败重试期间回填 `currentNetworkState()` 快照。
+- `allNetworksFlow` 使用 `NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()` 注册回调（包含 VPN 网络）并以 `MutableMap<Network, NetworkState>` 维护所有已连接网络，回调尚未到达或注册失败重试期间先回填 `currentNetworkState()` 快照（无默认网络时为 `emptyList()`）。
 - `FNetwork.isConnectedFlow`（及 `awaitNetworkConnected()`）兼容至 `minSdk = 24`，全版本统一基于 `defaultConnectedFlow` 通过 `registerDefaultNetworkCallback` 监听默认网络的 `onAvailable` 与 `onLost`（仅表示存在系统网络连接，不校验外网访问能力）。
 - `FNetwork.isConnectedFlow` 仅对未连接状态（`!it`）延迟 `timeoutMillis`（默认 `500` 毫秒，`timeoutMillis <= 0` 时直接返回原流）、对已连接状态延迟 `0` 毫秒并接 `distinctUntilChanged()`，用于过滤网络切换瞬间的短暂断连抖动；`awaitNetworkConnected` 内部传入 `timeoutMillis = 0` 直接订阅未防抖流。
 - `NetworkState` 为 `data class`（包含 `network.toString()` 生成的 `id` 与四种传输类型标志），`distinctUntilChanged()` 与 `NetworkStateNone` 判等均依赖其结构相等性，增删构造属性时需同步评估对去重、防抖及 `copy` / `componentN` 二进制兼容性的影响。

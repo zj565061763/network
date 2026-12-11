@@ -92,11 +92,9 @@ internal fun allNetworksFlow(manager: ConnectivityManager): Flow<List<NetworkSta
       register = { manager.registerNetworkCallback(request, callback) },
     ) { registered ->
       synchronized(lock) {
-        if (!registered) {
+        if (!registered || !hasCallbackValue) {
           val list = manager.currentNetworkState()?.let { listOf(it) } ?: emptyList()
           trySend(list)
-        } else if (!hasCallbackValue) {
-          trySend(emptyList())
         }
       }
     }
@@ -134,7 +132,8 @@ internal fun defaultConnectedFlow(manager: ConnectivityManager): Flow<Boolean> {
     ) { registered ->
       synchronized(lock) {
         if (!registered || !hasCallbackValue) {
-          trySend(manager.currentNetworkState() != null)
+          val connected = manager.currentNetworkState() != null
+          trySend(connected)
         }
       }
     }
