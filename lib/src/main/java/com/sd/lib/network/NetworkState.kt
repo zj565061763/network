@@ -2,55 +2,27 @@ package com.sd.lib.network
 
 import android.net.NetworkCapabilities
 
-interface NetworkState {
+/** 网络状态 */
+data class NetworkState(
   /** 网络Id */
-  val id: String
+  val id: String,
 
-  /** 是否Wifi网络 */
-  val isWifi: Boolean
+  /** 是否具备 Wi-Fi 传输类型，对应 [NetworkCapabilities.TRANSPORT_WIFI] */
+  val hasTransportWifi: Boolean,
 
-  /** 是否手机网络 */
-  val isCellular: Boolean
+  /** 是否具备蜂窝移动网络传输类型，对应 [NetworkCapabilities.TRANSPORT_CELLULAR] */
+  val hasTransportCellular: Boolean,
 
-  /** 是否有线网络 */
-  val isEthernet: Boolean
-
+  /** 是否具备有线以太网传输类型，对应 [NetworkCapabilities.TRANSPORT_ETHERNET] */
+  val hasTransportEthernet: Boolean,
+) {
   /** 网络是否已连接 */
-  val isConnected: Boolean
+  val isConnected: Boolean get() = id.isNotEmpty()
 }
 
-internal data class NetworkStateModel(
-  /** 网络Id */
-  val netId: String,
-
-  /** [NetworkCapabilities.TRANSPORT_WIFI] */
-  val transportWifi: Boolean,
-
-  /** [NetworkCapabilities.TRANSPORT_CELLULAR] */
-  val transportCellular: Boolean,
-
-  /** [NetworkCapabilities.TRANSPORT_ETHERNET] */
-  val transportEthernet: Boolean,
-
-  /** [NetworkCapabilities.NET_CAPABILITY_INTERNET] */
-  val netCapabilityInternet: Boolean,
-) : NetworkState {
-
-  override val id: String get() = netId
-
-  override val isWifi: Boolean get() = transportWifi
-
-  override val isCellular: Boolean get() = transportCellular
-
-  override val isEthernet: Boolean get() = transportEthernet
-
-  override val isConnected: Boolean get() = netCapabilityInternet
-}
-
-internal val NetworkStateNone: NetworkState = NetworkStateModel(
-  netId = "",
-  transportWifi = false,
-  transportCellular = false,
-  transportEthernet = false,
-  netCapabilityInternet = false,
+internal val NetworkStateNone = NetworkState(
+  id = "",
+  hasTransportWifi = false,
+  hasTransportCellular = false,
+  hasTransportEthernet = false,
 )

@@ -24,9 +24,9 @@ class SampleNetwork : ComponentActivity() {
 
 private fun NetworkState.log() {
   val wifiOrCellular = when {
-    isWifi -> "Wifi"
-    isCellular -> "Cellular"
-    isEthernet -> "Ethernet"
+    hasTransportWifi -> "Wifi"
+    hasTransportCellular -> "Cellular"
+    hasTransportEthernet -> "Ethernet"
     else -> "None"
   }
   logMsg { "$wifiOrCellular $this" }

@@ -30,25 +30,27 @@ val networkState: NetworkState = FNetwork.currentNetworkState()
 ```
 
 ```kotlin
-interface NetworkState {
+data class NetworkState(
   /** 网络Id */
-  val id: String
+  val id: String,
 
-  /** 是否Wifi网络 */
-  val isWifi: Boolean
+  /** 是否具备 Wi-Fi 传输类型，对应 [NetworkCapabilities.TRANSPORT_WIFI] */
+  val hasTransportWifi: Boolean,
 
-  /** 是否手机网络 */
-  val isCellular: Boolean
+  /** 是否具备蜂窝移动网络传输类型，对应 [NetworkCapabilities.TRANSPORT_CELLULAR] */
+  val hasTransportCellular: Boolean,
 
-  /** 是否有线网络 */
-  val isEthernet: Boolean
-
+  /** 是否具备有线以太网传输类型，对应 [NetworkCapabilities.TRANSPORT_ETHERNET] */
+  val hasTransportEthernet: Boolean,
+) {
   /** 网络是否已连接 */
-  val isConnected: Boolean
+  val isConnected: Boolean get() = id.isNotEmpty()
 }
 ```
 
 # 监听当前网络状态
+
+- 要求 Android 8.0（API 26）及以上（仅监听是否已连接可使用支持 API 24+ 的 `FNetwork.isConnectedFlow`）。
 
 ```kotlin
 lifecycleScope.launch {
@@ -62,6 +64,8 @@ lifecycleScope.launch {
 ```
 
 # 监听所有网络状态
+
+- 要求 Android 8.0（API 26）及以上。
 
 ```kotlin
 lifecycleScope.launch {
@@ -77,6 +81,6 @@ lifecycleScope.launch {
 /** 如果当前网络未连接，则挂起直到网络连接 */
 suspend fun awaitNetworkConnected()
 
-/** 如果当前网络不满足[condition]，则挂起直到满足[condition] */
+/** 如果当前网络不满足[condition]，则挂起直到满足[condition]，要求 Android 8.0（API 26）及以上 */
 suspend fun awaitNetwork(condition: (NetworkState) -> Boolean)
 ```

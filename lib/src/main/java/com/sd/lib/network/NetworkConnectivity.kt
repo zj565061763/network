@@ -46,9 +46,9 @@ internal fun defaultNetworkFlow(
     registerCallbackWithRetry(
       register = { manager.registerDefaultNetworkCallback(callback) },
     ) { registered ->
-      val state = manager.currentNetworkState() ?: NetworkStateNone
       synchronized(lock) {
         if (!registered || !hasCallbackValue) {
+          val state = manager.currentNetworkState() ?: NetworkStateNone
           trySend(state)
         }
       }
@@ -60,7 +60,7 @@ internal fun defaultNetworkFlow(
   }.shareNetworkState(scope)
 }
 
-/** 监听所有具备上网能力的网络状态，无订阅者超时后自动注销系统回调 */
+/** 监听所有已连接的网络状态，无订阅者超时后自动注销系统回调 */
 internal fun allNetworksFlow(
   manager: ConnectivityManager,
   scope: CoroutineScope,
@@ -89,18 +89,58 @@ internal fun allNetworksFlow(
       }
     }
 
-    val request = NetworkRequest.Builder()
-      .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-      .build()
+    val request = NetworkRequest.Builder().build()
 
     registerCallbackWithRetry(
       register = { manager.registerNetworkCallback(request, callback) },
     ) { registered ->
-      val state = manager.currentNetworkState()
-      val list = if (state?.isConnected == true) listOf(state) else emptyList()
+      synchronized(lock) {
+        if (!registered) {
+          val list = manager.currentNetworkState()?.let { listOf(it) } ?: emptyList()
+          trySend(list)
+        } else if (!hasCallbackValue) {
+          trySend(emptyList())
+        }
+      }
+    }
+
+    awaitClose {
+      unregisterCallbackSafely(manager, callback)
+    }
+  }.shareNetworkState(scope)
+}
+
+/** API 24–25 下基于默认网络 onAvailable 与 onLost 监听网络连接状态 */
+internal fun legacyConnectedFlow(
+  manager: ConnectivityManager,
+  scope: CoroutineScope,
+): Flow<Boolean> {
+  return callbackFlow {
+    val lock = Any()
+    var hasCallbackValue = false
+
+    val callback = object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) {
+        synchronized(lock) {
+          hasCallbackValue = true
+          trySend(true)
+        }
+      }
+
+      override fun onLost(network: Network) {
+        synchronized(lock) {
+          hasCallbackValue = true
+          trySend(false)
+        }
+      }
+    }
+
+    registerCallbackWithRetry(
+      register = { manager.registerDefaultNetworkCallback(callback) },
+    ) { registered ->
       synchronized(lock) {
         if (!registered || !hasCallbackValue) {
-          trySend(list)
+          trySend(manager.currentNetworkState() != null)
         }
       }
     }
@@ -128,12 +168,11 @@ private fun newNetworkState(
   network: Network,
   networkCapabilities: NetworkCapabilities,
 ): NetworkState {
-  return NetworkStateModel(
-    netId = network.toString(),
-    transportWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
-    transportCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
-    transportEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
-    netCapabilityInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+  return NetworkState(
+    id = network.toString(),
+    hasTransportWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+    hasTransportCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+    hasTransportEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
   )
 }
 

@@ -3,6 +3,7 @@ package com.sd.lib.network
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -17,15 +18,19 @@ object FNetwork {
 
   /** 网络是否已连接 */
   val isConnectedFlow: Flow<Boolean> by lazy {
-    networkFlow.map { it.isConnected }.distinctUntilChanged()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      networkFlow.map { it.isConnected }.distinctUntilChanged()
+    } else {
+      legacyConnectedFlow(manager = _connectivityManager, scope = _scope)
+    }
   }
 
-  /** 当前网络状态 */
+  /** 当前网络状态，要求 Android 8.0（API 26）及以上 */
   val networkFlow: Flow<NetworkState> by lazy {
     defaultNetworkFlow(manager = _connectivityManager, scope = _scope)
   }
 
-  /** 所有网络状态 */
+  /** 所有网络状态，要求 Android 8.0（API 26）及以上 */
   val networksFlow: Flow<List<NetworkState>> by lazy {
     allNetworksFlow(manager = _connectivityManager, scope = _scope)
   }
