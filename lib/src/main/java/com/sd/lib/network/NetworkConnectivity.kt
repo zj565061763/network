@@ -84,7 +84,9 @@ internal fun allNetworksFlow(manager: ConnectivityManager): Flow<List<NetworkSta
       }
     }
 
-    val request = NetworkRequest.Builder().build()
+    val request = NetworkRequest.Builder()
+      .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+      .build()
 
     registerCallbackWithRetry(
       register = { manager.registerNetworkCallback(request, callback) },
@@ -165,6 +167,7 @@ private fun newNetworkState(
     hasTransportWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
     hasTransportCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
     hasTransportEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+    hasTransportVpn = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
   )
 }
 

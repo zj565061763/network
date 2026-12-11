@@ -26,11 +26,16 @@ class SampleNetwork : ComponentActivity() {
 }
 
 private fun NetworkState.log() {
-  val wifiOrCellular = when {
-    hasTransportWifi -> "Wifi"
-    hasTransportCellular -> "Cellular"
-    hasTransportEthernet -> "Ethernet"
+  val transports = buildList {
+    if (hasTransportWifi) add("Wifi")
+    if (hasTransportCellular) add("Cellular")
+    if (hasTransportEthernet) add("Ethernet")
+    if (hasTransportVpn) add("Vpn")
+  }
+  val type = when {
+    transports.isNotEmpty() -> transports.joinToString("+")
+    isConnected -> "Other"
     else -> "None"
   }
-  logMsg { "$wifiOrCellular $this" }
+  logMsg { "$type $this" }
 }
