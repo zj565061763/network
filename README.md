@@ -1,9 +1,14 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.zj565061763.android/network)](https://central.sonatype.com/search?q=g:io.github.zj565061763.android+network)
+[![JitPack](https://jitpack.io/v/zj565061763/network.svg)](https://jitpack.io/#zj565061763/network)
 
 # Gradle
 
 ```kotlin
+// Maven Central
 implementation("io.github.zj565061763.android:network:$version")
+
+// JitPack
+implementation("com.github.zj565061763:network:$version")
 ```
 
 # 关于
