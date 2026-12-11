@@ -107,8 +107,8 @@ internal fun allNetworksFlow(manager: ConnectivityManager): Flow<List<NetworkSta
   }.shareNetworkState()
 }
 
-/** API 24–25 下基于默认网络 onAvailable 与 onLost 监听网络连接状态 */
-internal fun legacyConnectedFlow(manager: ConnectivityManager): Flow<Boolean> {
+/** 基于系统默认网络 onAvailable 与 onLost 监听网络连接状态，无订阅者超时后自动注销系统回调 */
+internal fun defaultConnectedFlow(manager: ConnectivityManager): Flow<Boolean> {
   return callbackFlow {
     val lock = Any()
     var hasCallbackValue = false

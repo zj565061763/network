@@ -31,7 +31,7 @@ val networkState: NetworkState = FNetwork.currentNetworkState()
 
 ```kotlin
 data class NetworkState(
-  /** 网络Id */
+  /** 网络Id，无网络时为空字符串 */
   val id: String,
 
   /** 是否具备 Wi-Fi 传输类型，对应 [NetworkCapabilities.TRANSPORT_WIFI] */
@@ -45,10 +45,7 @@ data class NetworkState(
 
   /** 是否具备 VPN 传输类型，对应 [NetworkCapabilities.TRANSPORT_VPN] */
   val hasTransportVpn: Boolean,
-) {
-  /** 网络是否已连接（仅表示存在网络连接，不校验外网连通性） */
-  val isConnected: Boolean get() = id.isNotEmpty()
-}
+)
 ```
 
 # 监听网络是否已连接
@@ -68,8 +65,7 @@ lifecycleScope.launch {
 
 ```kotlin
 lifecycleScope.launch {
-  // 默认无网络防抖 500ms，传 0 则不防抖
-  FNetwork.networkFlow().collect { networkState ->
+  FNetwork.networkFlow.collect { networkState ->
     // 监听当前网络状态
   }
 }

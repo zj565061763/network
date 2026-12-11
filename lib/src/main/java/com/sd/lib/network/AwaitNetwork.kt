@@ -12,5 +12,5 @@ suspend fun awaitNetworkConnected() {
 /** 如果当前网络不满足 [condition]，则挂起直到满足 [condition]，要求 Android 8.0（API 26）及以上 */
 @RequiresApi(Build.VERSION_CODES.O)
 suspend fun awaitNetwork(condition: (NetworkState) -> Boolean) {
-  FNetwork.networkFlow(0).first { condition(it) }
+  FNetwork.networkFlow.first { condition(it) }
 }

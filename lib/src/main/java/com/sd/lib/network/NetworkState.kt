@@ -4,7 +4,7 @@ import android.net.NetworkCapabilities
 
 /** 网络状态 */
 data class NetworkState(
-  /** 网络Id */
+  /** 网络Id，无网络时为空字符串 */
   val id: String,
 
   /** 是否具备 Wi-Fi 传输类型，对应 [NetworkCapabilities.TRANSPORT_WIFI] */
@@ -18,10 +18,7 @@ data class NetworkState(
 
   /** 是否具备 VPN 传输类型，对应 [NetworkCapabilities.TRANSPORT_VPN] */
   val hasTransportVpn: Boolean,
-) {
-  /** 网络是否已连接（仅表示存在网络连接，不校验外网连通性） */
-  val isConnected: Boolean get() = id.isNotEmpty()
-}
+)
 
 internal val NetworkStateNone = NetworkState(
   id = "",

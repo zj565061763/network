@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.sd.lib.network.FNetwork
-import com.sd.lib.network.NetworkState
 import kotlinx.coroutines.launch
 
 /**
@@ -16,25 +15,10 @@ class SampleNetwork : ComponentActivity() {
     super.onCreate(savedInstanceState)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       lifecycleScope.launch {
-        FNetwork.networkFlow().collect { networkState ->
-          networkState.log()
+        FNetwork.networkFlow.collect { networkState ->
+          logMsg { networkState.toString() }
         }
       }
     }
   }
-}
-
-private fun NetworkState.log() {
-  val transports = buildList {
-    if (hasTransportWifi) add("Wifi")
-    if (hasTransportCellular) add("Cellular")
-    if (hasTransportEthernet) add("Ethernet")
-    if (hasTransportVpn) add("Vpn")
-  }
-  val type = when {
-    transports.isNotEmpty() -> transports.joinToString("+")
-    isConnected -> "Other"
-    else -> "None"
-  }
-  logMsg { "$type $this" }
 }
