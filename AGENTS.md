@@ -28,24 +28,24 @@
 
 | 文件 | 公开符号 | 内部职责 |
 |---|---|---|
-| `lib/src/main/java/com/sd/lib/network/FNetwork.kt` | `FNetwork`、`debounceNoneNetwork` | 保存 `applicationContext`，懒加载 `ConnectivityManager` 与网络连接监听器，暴露同步查询与状态流 |
+| `lib/src/main/java/com/sd/lib/network/FNetwork.kt` | `FNetwork`、`debounceNoneNetwork` | 保存 `applicationContext`，懒加载 `ConnectivityManager`、内部 `CoroutineScope` 与共享状态流，暴露同步查询与状态流 |
 | `lib/src/main/java/com/sd/lib/network/NetworkState.kt` | `NetworkState` | 定义网络状态接口、内部数据类 `NetworkStateModel` 与无网络常量 `NetworkStateNone` |
-| `lib/src/main/java/com/sd/lib/network/NetworkConnectivity.kt` | 无 | 实现回调注册重试基类 `BaseNetworkConnectivity`、默认网络监听 `NetworkConnectivity` 与多网络监听 `NetworksConnectivity` |
+| `lib/src/main/java/com/sd/lib/network/NetworkConnectivity.kt` | 无 | 基于 `callbackFlow` 与 `shareIn` 构建默认网络流 `defaultNetworkFlow`、多网络流 `allNetworksFlow` 及快照查询 `currentNetworkState` |
 | `lib/src/main/java/com/sd/lib/network/AwaitNetwork.kt` | `awaitNetworkConnected`、`awaitNetwork` | 基于 `Flow.first` 挂起等待网络连接或满足指定条件 |
 | `lib/src/main/java/com/sd/lib/network/LibInitializer.kt` | 无 | 实现 `androidx.startup.Initializer`，在主进程启动时自动调用 `FNetwork.init` |
 
 ## 核心实现与约束
 
 - `:lib` 运行时仅依赖 `androidx.startup`，对 `kotlinx-coroutines-android` 使用 `compileOnly` 以避免传递协程版本，修改 `:lib` 时不得改为 `implementation` 或 `api`，也不引入额外运行时依赖。
-- 对外仅暴露 `FNetwork`、`NetworkState`、`debounceNoneNetwork`、`awaitNetworkConnected`、`awaitNetwork`，内部实现类与辅助属性保持 `internal` 或 `private`，修改公开 API 时保持现有签名、`@JvmStatic` 注解与默认参数的兼容性。
+- 对外仅暴露 `FNetwork`、`NetworkState`、`debounceNoneNetwork`、`awaitNetworkConnected`、`awaitNetwork`，内部实现函数与辅助属性保持 `internal` 或 `private`，修改公开 API 时保持现有签名、`@JvmStatic` 注解与默认参数的兼容性。
 - `LibInitializer` 通过 `InitializationProvider` 默认仅在主进程自动初始化，非主进程使用前必须手动调用 `FNetwork.init(context)`。
 - `FNetwork.init(context)` 仅在 `context.applicationContext` 非空时更新 `@Volatile` 的 `_context`，未初始化即访问网络接口会直接抛出 `IllegalStateException`。
-- `_networkConnectivity` 与 `_networksConnectivity` 均采用 `by lazy` 延迟创建，未访问对应 Flow 时不会向系统注册 `NetworkCallback`。
-- `BaseNetworkConnectivity` 在构造后通过 `GlobalScope.launch` 异步注册系统回调，捕获 `RuntimeException`（如权限缺失或系统回调数量超限）时先回填当前网络快照再延迟 `1_000` 毫秒循环重试直至注册成功。
-- `NetworkConnectivity` 与 `NetworksConnectivity` 底层以初值为 `null` 的 `MutableStateFlow` 配合 `filterNotNull()` 暴露数据，注册成功时使用 `compareAndSet(null, ...)` 写入主动查询的初始状态以免覆盖系统回调已推送的最新值，注册失败重试期间则直接赋值刷新快照。
-- `NetworkConnectivity` 使用 `registerDefaultNetworkCallback`（要求 `minSdk >= 24`）跟踪系统默认网络，收到 `onCapabilitiesChanged` 时更新状态，收到 `onLost` 时置为 `NetworkStateNone`。
-- `NetworksConnectivity` 使用带 `NET_CAPABILITY_INTERNET` 的 `NetworkRequest` 注册回调并以 `MutableMap<Network, NetworkState>` 维护所有活跃网络，回调在系统 `ConnectivityThread` 串行执行，修改 `_networks` 读写逻辑时需保证线程安全。
-- `FNetwork.isConnectedFlow` 由 `networksFlow.map { it.isNotEmpty() }.distinctUntilChanged()` 派生，`awaitNetworkConnected()` 等待该流发射 `true`，而 `awaitNetwork(condition)` 订阅默认网络流 `FNetwork.networkFlow`。
+- `networkFlow` 与 `networksFlow` 均通过 `by lazy` 构建并采用 `SharingStarted.WhileSubscribed(stopTimeout = 5.seconds, replayExpiration = Duration.ZERO)`（`replay = 1`）共享，有活跃订阅时才注册系统 `NetworkCallback`，无订阅超过 5 秒后通过 `awaitClose` 自动注销回调并清空缓存。
+- `registerCallbackWithRetry` 在注册系统回调抛出 `RuntimeException`（如权限缺失或系统回调数量超限）时先回填当前网络快照再通过 `delay(1.seconds)` 循环重试，且 `ConnectivityManager.currentNetworkState()` 内部同样捕获 `RuntimeException` 降级返回 `null`。
+- `defaultNetworkFlow` 与 `allNetworksFlow` 在同一把局部锁内维护 `hasCallbackValue` 标志并发射数据，确保注册成功后的初始快照不会覆盖系统回调已推送的最新状态，注册失败重试期间则持续刷新快照。
+- `defaultNetworkFlow` 使用 `registerDefaultNetworkCallback`（要求 `minSdk >= 24`）跟踪系统默认网络，收到 `onCapabilitiesChanged` 时更新状态，收到 `onLost` 时置为 `NetworkStateNone`。
+- `allNetworksFlow` 使用带 `NET_CAPABILITY_INTERNET` 的 `NetworkRequest` 注册回调并以 `MutableMap<Network, NetworkState>` 维护活跃网络，初始快照仅纳入 `isConnected == true` 的网络以避免残留无外网能力的局域网连接。
+- `FNetwork.isConnectedFlow` 由 `networkFlow.map { it.isConnected }.distinctUntilChanged()` 派生，`awaitNetworkConnected()` 与 `awaitNetwork(condition)` 均以系统默认网络为准，与 `FNetwork.currentNetworkState()` 及常规网络请求路由保持一致。
 - `debounceNoneNetwork` 仅对等于 `NetworkStateNone` 的状态延迟 `timeoutMillis`（默认 `500` 毫秒）、对其余状态延迟 `0` 毫秒并接 `distinctUntilChanged()`，用于过滤网络切换瞬间的短暂断连抖动。
 - `NetworkStateModel` 为 `data class`（包含 `network.toString()` 生成的 `netId`、三种传输类型标志与 `NET_CAPABILITY_INTERNET` 标志），`distinctUntilChanged()` 与 `NetworkStateNone` 判等均依赖其结构相等性，增删字段时需同步评估对去重和防抖的影响。
 

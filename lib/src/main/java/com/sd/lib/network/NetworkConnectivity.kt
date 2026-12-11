@@ -4,125 +4,126 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
-/** 当前网络 */
-internal class NetworkConnectivity(
+/** 监听系统默认网络状态，无订阅者超时后自动注销系统回调 */
+internal fun defaultNetworkFlow(
   manager: ConnectivityManager,
-) : BaseNetworkConnectivity(manager) {
-  private val _networkFlow = MutableStateFlow<NetworkState?>(null)
+  scope: CoroutineScope,
+): Flow<NetworkState> {
+  return callbackFlow {
+    val lock = Any()
+    var hasCallbackValue = false
 
-  val networkFlow: Flow<NetworkState>
-    get() = _networkFlow.filterNotNull()
+    val callback = object : ConnectivityManager.NetworkCallback() {
+      override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+        val state = newNetworkState(network, networkCapabilities)
+        synchronized(lock) {
+          hasCallbackValue = true
+          trySend(state)
+        }
+      }
 
-  override fun onRegisterCallback(manager: ConnectivityManager) {
-    manager.registerDefaultNetworkCallback(this)
-  }
-
-  override fun onRegisterCallbackResult(register: Boolean, networkState: NetworkState?) {
-    val state = networkState ?: NetworkStateNone
-    if (register) {
-      _networkFlow.compareAndSet(null, state)
-    } else {
-      _networkFlow.value = state
+      override fun onLost(network: Network) {
+        synchronized(lock) {
+          hasCallbackValue = true
+          trySend(NetworkStateNone)
+        }
+      }
     }
-  }
 
-  override fun onLost(network: Network) {
-    _networkFlow.value = NetworkStateNone
-  }
+    registerCallbackWithRetry(
+      register = { manager.registerDefaultNetworkCallback(callback) },
+    ) { registered ->
+      val state = manager.currentNetworkState() ?: NetworkStateNone
+      synchronized(lock) {
+        if (!registered || !hasCallbackValue) {
+          trySend(state)
+        }
+      }
+    }
 
-  override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-    _networkFlow.value = newNetworkState(network, networkCapabilities)
-  }
+    awaitClose {
+      unregisterCallbackSafely(manager, callback)
+    }
+  }.shareNetworkState(scope)
 }
 
-/** 所有网络 */
-internal class NetworksConnectivity(
+/** 监听所有具备上网能力的网络状态，无订阅者超时后自动注销系统回调 */
+internal fun allNetworksFlow(
   manager: ConnectivityManager,
-) : BaseNetworkConnectivity(manager) {
-  private val _networks = mutableMapOf<Network, NetworkState>()
-  private val _networksFlow = MutableStateFlow<List<NetworkState>?>(null)
+  scope: CoroutineScope,
+): Flow<List<NetworkState>> {
+  return callbackFlow {
+    val lock = Any()
+    var hasCallbackValue = false
+    val networks = mutableMapOf<Network, NetworkState>()
 
-  val networksFlow: Flow<List<NetworkState>>
-    get() = _networksFlow.filterNotNull()
+    val callback = object : ConnectivityManager.NetworkCallback() {
+      override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+        val state = newNetworkState(network, networkCapabilities)
+        synchronized(lock) {
+          hasCallbackValue = true
+          networks[network] = state
+          trySend(networks.values.toList())
+        }
+      }
 
-  override fun onRegisterCallback(manager: ConnectivityManager) {
+      override fun onLost(network: Network) {
+        synchronized(lock) {
+          hasCallbackValue = true
+          networks.remove(network)
+          trySend(networks.values.toList())
+        }
+      }
+    }
+
     val request = NetworkRequest.Builder()
       .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
       .build()
-    manager.registerNetworkCallback(request, this)
-  }
 
-  override fun onRegisterCallbackResult(register: Boolean, networkState: NetworkState?) {
-    val list = if (networkState != null) listOf(networkState) else emptyList()
-    if (register) {
-      _networksFlow.compareAndSet(null, list)
-    } else {
-      _networksFlow.value = list
-    }
-  }
-
-  override fun onLost(network: Network) {
-    _networks.remove(network)
-    _networksFlow.value = _networks.values.toList()
-  }
-
-  override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-    _networks[network] = newNetworkState(network, networkCapabilities)
-    _networksFlow.value = _networks.values.toList()
-  }
-}
-
-internal abstract class BaseNetworkConnectivity(
-  private val manager: ConnectivityManager,
-) : ConnectivityManager.NetworkCallback() {
-
-  private suspend fun registerNetworkCallback() {
-    while (true) {
-      val register = try {
-        onRegisterCallback(manager)
-        true
-      } catch (e: RuntimeException) {
-        e.printStackTrace()
-        false
-      }
-
-      val networkState = manager.currentNetworkState()
-      onRegisterCallbackResult(register, networkState)
-
-      if (register) {
-        break
-      } else {
-        delay(1_000)
-        continue
+    registerCallbackWithRetry(
+      register = { manager.registerNetworkCallback(request, callback) },
+    ) { registered ->
+      val state = manager.currentNetworkState()
+      val list = if (state?.isConnected == true) listOf(state) else emptyList()
+      synchronized(lock) {
+        if (!registered || !hasCallbackValue) {
+          trySend(list)
+        }
       }
     }
-  }
 
-  protected abstract fun onRegisterCallback(manager: ConnectivityManager)
-  protected abstract fun onRegisterCallbackResult(register: Boolean, networkState: NetworkState?)
-
-  init {
-    @OptIn(DelicateCoroutinesApi::class)
-    GlobalScope.launch {
-      registerNetworkCallback()
+    awaitClose {
+      unregisterCallbackSafely(manager, callback)
     }
-  }
+  }.shareNetworkState(scope)
 }
 
+/** 获取当前默认网络快照，系统服务异常时降级返回 null */
 internal fun ConnectivityManager.currentNetworkState(): NetworkState? {
-  val network = this.activeNetwork ?: return null
-  val capabilities = this.getNetworkCapabilities(network) ?: return null
-  return newNetworkState(network, capabilities)
+  return try {
+    val network = activeNetwork ?: return null
+    val capabilities = getNetworkCapabilities(network) ?: return null
+    newNetworkState(network, capabilities)
+  } catch (e: RuntimeException) {
+    e.printStackTrace()
+    null
+  }
 }
 
+/** 将系统网络与能力快照转换为 [NetworkState] */
 private fun newNetworkState(
   network: Network,
   networkCapabilities: NetworkCapabilities,
@@ -134,4 +135,49 @@ private fun newNetworkState(
     transportEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
     netCapabilityInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
   )
+}
+
+/** 按需共享网络状态流，无订阅 5 秒后停止上游监听并清空缓存 */
+private fun <T> Flow<T>.shareNetworkState(scope: CoroutineScope): Flow<T> {
+  return conflate()
+    .distinctUntilChanged()
+    .shareIn(
+      scope = scope,
+      started = SharingStarted.WhileSubscribed(
+        stopTimeout = 5.seconds,
+        replayExpiration = Duration.ZERO,
+      ),
+      replay = 1,
+    )
+}
+
+/** 注册系统网络回调，失败时回填当前快照并每隔 1 秒重试直至成功 */
+private suspend fun registerCallbackWithRetry(
+  register: () -> Unit,
+  onResult: (registered: Boolean) -> Unit,
+) {
+  while (true) {
+    val registered = try {
+      register()
+      true
+    } catch (e: RuntimeException) {
+      e.printStackTrace()
+      false
+    }
+    onResult(registered)
+    if (registered) {
+      break
+    }
+    delay(1.seconds)
+  }
+}
+
+private fun unregisterCallbackSafely(
+  manager: ConnectivityManager,
+  callback: ConnectivityManager.NetworkCallback,
+) {
+  try {
+    manager.unregisterNetworkCallback(callback)
+  } catch (_: RuntimeException) {
+  }
 }

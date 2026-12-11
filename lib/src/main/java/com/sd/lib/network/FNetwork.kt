@@ -3,7 +3,10 @@ package com.sd.lib.network
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -11,34 +14,35 @@ import kotlinx.coroutines.flow.map
 
 @SuppressLint("StaticFieldLeak")
 object FNetwork {
+
   /** 网络是否已连接 */
   val isConnectedFlow: Flow<Boolean> by lazy {
-    networksFlow.map { it.isNotEmpty() }.distinctUntilChanged()
+    networkFlow.map { it.isConnected }.distinctUntilChanged()
   }
 
   /** 当前网络状态 */
-  val networkFlow: Flow<NetworkState>
-    get() = _networkConnectivity.networkFlow
+  val networkFlow: Flow<NetworkState> by lazy {
+    defaultNetworkFlow(manager = _connectivityManager, scope = _scope)
+  }
 
   /** 所有网络状态 */
-  val networksFlow: Flow<List<NetworkState>>
-    get() = _networksConnectivity.networksFlow
+  val networksFlow: Flow<List<NetworkState>> by lazy {
+    allNetworksFlow(manager = _connectivityManager, scope = _scope)
+  }
 
   @Volatile
   private var _context: Context? = null
+
+  private val _scope by lazy {
+    CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  }
 
   private val _connectivityManager by lazy {
     val context = _context ?: error("You should call FNetwork.init() before this.")
     context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   }
 
-  private val _networkConnectivity by lazy { NetworkConnectivity(_connectivityManager) }
-  private val _networksConnectivity by lazy { NetworksConnectivity(_connectivityManager) }
-
-  /**
-   * 默认在主进程自动初始化[LibInitializer]，
-   * 如果要在其他进程使用，需要在其他进程手动初始化。
-   */
+  /** 默认在主进程自动初始化，如果要在其他进程使用，需要在其他进程手动初始化 */
   @JvmStatic
   fun init(context: Context) {
     context.applicationContext?.also { appContext ->
