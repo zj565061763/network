@@ -15,6 +15,8 @@ implementation("com.github.zj565061763:network:$version")
 
 这是一个获取和监听网络状态的库。
 
+变更记录请看 [CHANGELOG.md](CHANGELOG.md)
+
 # 常用方法
 
 默认在主进程自动初始化，如果要在其他进程使用，需要在其他进程手动初始化。
