@@ -163,10 +163,7 @@ private fun newNetworkState(
 ): NetworkState {
   return NetworkState(
     id = network.toString(),
-    hasTransportWifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
-    hasTransportCellular = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
-    hasTransportEthernet = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
-    hasTransportVpn = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+    capabilities = networkCapabilities,
   )
 }
 

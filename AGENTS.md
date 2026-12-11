@@ -40,7 +40,7 @@
 - 对外仅暴露 `FNetwork`、`NetworkState`、`awaitNetworkConnected`、`awaitNetwork`（仅面向 API 26+ 的 `networkFlow`、`networksFlow` 与 `awaitNetwork` 标注 `@RequiresApi(Build.VERSION_CODES.O)`），内部实现函数与辅助属性保持 `internal` 或 `private`，修改公开 API 时保持现有签名、`@JvmStatic` 注解与默认参数的兼容性。
 - `LibInitializer` 通过 `InitializationProvider` 默认仅在主进程自动初始化，非主进程使用前必须手动调用 `FNetwork.init(context)`。
 - `FNetwork.init(context)` 仅在 `context.applicationContext` 非空时更新 `@Volatile` 的 `_context`，未初始化即访问网络接口会直接抛出 `IllegalStateException`。
-- `FNetwork.currentNetworkState()` 与 `FNetwork.networkFlow` 在无默认网络时返回内部常量 `NetworkStateNone`（`id` 为空字符串，其余传输类型标志均为 `false`）。
+- `FNetwork.currentNetworkState()` 与 `FNetwork.networkFlow` 在无默认网络时返回内部常量 `NetworkStateNone`（`id` 为空字符串，`capabilities` 为 `null`）。
 - `networkFlow`、`networksFlow` 与 `_isConnectedFlow`（`defaultConnectedFlow`）均在 `GlobalScope` 下采用 `SharingStarted.WhileSubscribed(stopTimeout = 5.seconds, replayExpiration = Duration.ZERO)`（`replay = 1`）共享，有活跃订阅时才注册系统 `NetworkCallback`，无订阅超过 5 秒后通过 `awaitClose` 自动注销回调并清空缓存。
 - `registerCallbackWithRetry` 在注册系统回调抛出 `RuntimeException`（如权限缺失或系统回调数量超限）时先回填当前网络快照再通过 `delay(1.seconds)` 循环重试，且 `ConnectivityManager.currentNetworkState()` 内部同样捕获 `RuntimeException` 降级返回 `null`。
 - 各状态流在同一把局部锁内维护 `hasCallbackValue` 标志并发射数据，确保注册成功后的初始快照不会覆盖系统回调已推送的最新状态，注册失败重试期间则持续刷新快照。
@@ -49,7 +49,7 @@
 - `allNetworksFlow` 使用 `NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()` 注册回调（包含 VPN 网络）并以 `MutableMap<Network, NetworkState>` 维护所有已连接网络，回调尚未到达或注册失败重试期间先回填 `currentNetworkState()` 快照（无默认网络时为 `emptyList()`）。
 - `FNetwork.isConnectedFlow`（及 `awaitNetworkConnected()`）兼容至 `minSdk = 24`，全版本统一基于 `defaultConnectedFlow` 通过 `registerDefaultNetworkCallback` 监听默认网络的 `onAvailable` 与 `onLost`（仅表示存在系统网络连接，不校验外网访问能力）。
 - `FNetwork.isConnectedFlow` 仅对未连接状态（`!it`）延迟 `timeoutMillis`（默认 `500` 毫秒，`timeoutMillis <= 0` 时直接返回原流）、对已连接状态延迟 `0` 毫秒并接 `distinctUntilChanged()`，用于过滤网络切换瞬间的短暂断连抖动；`awaitNetworkConnected` 内部传入 `timeoutMillis = 0` 直接订阅未防抖流。
-- `NetworkState` 为 `data class`（包含 `network.toString()` 生成的 `id` 与四种传输类型标志），`distinctUntilChanged()` 与 `NetworkStateNone` 判等均依赖其结构相等性，增删构造属性时需同步评估对去重、防抖及 `copy` / `componentN` 二进制兼容性的影响。
+- `NetworkState` 为 `data class`（包含 `network.toString()` 生成的 `id` 与 `NetworkCapabilities?`，并通过计算属性与辅助方法暴露传输类型和网络能力查询），`distinctUntilChanged()` 与 `NetworkStateNone` 判等均依赖其结构相等性（`NetworkCapabilities.equals()` 包含能力、传输类型、带宽与信号强度等系统属性），增删主构造属性时需同步评估对去重及 `copy` / `componentN` 二进制兼容性的影响。
 
 ## 验证与发布
 
