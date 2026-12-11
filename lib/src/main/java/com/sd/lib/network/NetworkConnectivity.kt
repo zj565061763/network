@@ -4,7 +4,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,10 +19,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** 监听系统默认网络状态，无订阅者超时后自动注销系统回调 */
-internal fun defaultNetworkFlow(
-  manager: ConnectivityManager,
-  scope: CoroutineScope,
-): Flow<NetworkState> {
+internal fun defaultNetworkFlow(manager: ConnectivityManager): Flow<NetworkState> {
   return callbackFlow {
     val lock = Any()
     var hasCallbackValue = false
@@ -57,14 +55,11 @@ internal fun defaultNetworkFlow(
     awaitClose {
       unregisterCallbackSafely(manager, callback)
     }
-  }.shareNetworkState(scope)
+  }.shareNetworkState()
 }
 
 /** 监听所有已连接的网络状态，无订阅者超时后自动注销系统回调 */
-internal fun allNetworksFlow(
-  manager: ConnectivityManager,
-  scope: CoroutineScope,
-): Flow<List<NetworkState>> {
+internal fun allNetworksFlow(manager: ConnectivityManager): Flow<List<NetworkState>> {
   return callbackFlow {
     val lock = Any()
     var hasCallbackValue = false
@@ -107,14 +102,11 @@ internal fun allNetworksFlow(
     awaitClose {
       unregisterCallbackSafely(manager, callback)
     }
-  }.shareNetworkState(scope)
+  }.shareNetworkState()
 }
 
 /** API 24–25 下基于默认网络 onAvailable 与 onLost 监听网络连接状态 */
-internal fun legacyConnectedFlow(
-  manager: ConnectivityManager,
-  scope: CoroutineScope,
-): Flow<Boolean> {
+internal fun legacyConnectedFlow(manager: ConnectivityManager): Flow<Boolean> {
   return callbackFlow {
     val lock = Any()
     var hasCallbackValue = false
@@ -148,7 +140,7 @@ internal fun legacyConnectedFlow(
     awaitClose {
       unregisterCallbackSafely(manager, callback)
     }
-  }.shareNetworkState(scope)
+  }.shareNetworkState()
 }
 
 /** 获取当前默认网络快照，系统服务异常时降级返回 null */
@@ -177,11 +169,12 @@ private fun newNetworkState(
 }
 
 /** 按需共享网络状态流，无订阅 5 秒后停止上游监听并清空缓存 */
-private fun <T> Flow<T>.shareNetworkState(scope: CoroutineScope): Flow<T> {
+private fun <T> Flow<T>.shareNetworkState(): Flow<T> {
+  @OptIn(DelicateCoroutinesApi::class)
   return conflate()
     .distinctUntilChanged()
     .shareIn(
-      scope = scope,
+      scope = GlobalScope,
       started = SharingStarted.WhileSubscribed(
         stopTimeout = 5.seconds,
         replayExpiration = Duration.ZERO,

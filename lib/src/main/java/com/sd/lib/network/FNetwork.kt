@@ -4,10 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,26 +19,22 @@ object FNetwork {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       networkFlow.map { it.isConnected }.distinctUntilChanged()
     } else {
-      legacyConnectedFlow(manager = _connectivityManager, scope = _scope)
+      legacyConnectedFlow(_connectivityManager)
     }
   }
 
   /** 当前网络状态，要求 Android 8.0（API 26）及以上 */
   val networkFlow: Flow<NetworkState> by lazy {
-    defaultNetworkFlow(manager = _connectivityManager, scope = _scope)
+    defaultNetworkFlow(_connectivityManager)
   }
 
   /** 所有网络状态，要求 Android 8.0（API 26）及以上 */
   val networksFlow: Flow<List<NetworkState>> by lazy {
-    allNetworksFlow(manager = _connectivityManager, scope = _scope)
+    allNetworksFlow(_connectivityManager)
   }
 
   @Volatile
   private var _context: Context? = null
-
-  private val _scope by lazy {
-    CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  }
 
   private val _connectivityManager by lazy {
     val context = _context ?: error("You should call FNetwork.init() before this.")

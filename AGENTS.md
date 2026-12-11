@@ -28,7 +28,7 @@
 
 | 文件 | 公开符号 | 内部职责 |
 |---|---|---|
-| `lib/src/main/java/com/sd/lib/network/FNetwork.kt` | `FNetwork`、`debounceNoneNetwork` | 保存 `applicationContext`，懒加载 `ConnectivityManager`、内部 `CoroutineScope` 与共享状态流，暴露同步查询与状态流 |
+| `lib/src/main/java/com/sd/lib/network/FNetwork.kt` | `FNetwork`、`debounceNoneNetwork` | 保存 `applicationContext`，懒加载 `ConnectivityManager` 与共享状态流，暴露同步查询与状态流 |
 | `lib/src/main/java/com/sd/lib/network/NetworkState.kt` | `NetworkState` | 定义网络状态数据类 `NetworkState` 与内部无网络常量 `NetworkStateNone` |
 | `lib/src/main/java/com/sd/lib/network/NetworkConnectivity.kt` | 无 | 基于 `callbackFlow` 与 `shareIn` 构建默认网络流 `defaultNetworkFlow`、多网络流 `allNetworksFlow`、API 24–25 连接状态流 `legacyConnectedFlow` 及快照查询 `currentNetworkState` |
 | `lib/src/main/java/com/sd/lib/network/AwaitNetwork.kt` | `awaitNetworkConnected`、`awaitNetwork` | 基于 `Flow.first` 挂起等待网络连接或满足指定条件 |
@@ -41,7 +41,7 @@
 - `LibInitializer` 通过 `InitializationProvider` 默认仅在主进程自动初始化，非主进程使用前必须手动调用 `FNetwork.init(context)`。
 - `FNetwork.init(context)` 仅在 `context.applicationContext` 非空时更新 `@Volatile` 的 `_context`，未初始化即访问网络接口会直接抛出 `IllegalStateException`。
 - `NetworkState.isConnected` 仅表示是否存在系统网络连接（`id.isNotEmpty()`，即非 `NetworkStateNone`），不校验是否具备外网访问能力。
-- `networkFlow`、`networksFlow` 与 API 24–25 下的 `legacyConnectedFlow` 均采用 `SharingStarted.WhileSubscribed(stopTimeout = 5.seconds, replayExpiration = Duration.ZERO)`（`replay = 1`）共享，有活跃订阅时才注册系统 `NetworkCallback`，无订阅超过 5 秒后通过 `awaitClose` 自动注销回调并清空缓存。
+- `networkFlow`、`networksFlow` 与 API 24–25 下的 `legacyConnectedFlow` 均在 `GlobalScope` 下采用 `SharingStarted.WhileSubscribed(stopTimeout = 5.seconds, replayExpiration = Duration.ZERO)`（`replay = 1`）共享，有活跃订阅时才注册系统 `NetworkCallback`，无订阅超过 5 秒后通过 `awaitClose` 自动注销回调并清空缓存。
 - `registerCallbackWithRetry` 在注册系统回调抛出 `RuntimeException`（如权限缺失或系统回调数量超限）时先回填当前网络快照再通过 `delay(1.seconds)` 循环重试，且 `ConnectivityManager.currentNetworkState()` 内部同样捕获 `RuntimeException` 降级返回 `null`。
 - 各状态流在同一把局部锁内维护 `hasCallbackValue` 标志并发射数据，确保注册成功后的初始快照不会覆盖系统回调已推送的最新状态，注册失败重试期间则持续刷新快照。
 - 所有 `NetworkCallback` 回调方法内均不调用 `getNetworkCapabilities` 等同步方法以避免跨进程查询竞态，`defaultNetworkFlow` 与 `allNetworksFlow` 仅通过 `onCapabilitiesChanged` 与 `onLost` 更新状态，因此 `networkFlow`、`networksFlow` 与 `awaitNetwork` 仅面向 Android 8.0（API 26+），在 API 24–25 上不做 `onAvailable` 兼容兜底。
