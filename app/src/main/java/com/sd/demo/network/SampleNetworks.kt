@@ -1,8 +1,10 @@
 package com.sd.demo.network
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,12 +31,15 @@ class SampleNetworks : ComponentActivity() {
     super.onCreate(savedInstanceState)
     setContent {
       AppTheme {
-        ContentView()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          ContentView()
+        }
       }
     }
   }
 }
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 private fun ContentView(
   modifier: Modifier = Modifier,

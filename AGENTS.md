@@ -36,8 +36,8 @@
 
 ## 核心实现与约束
 
-- `:lib` 运行时仅依赖 `androidx.startup`，对 `kotlinx-coroutines-android` 使用 `compileOnly` 以避免传递协程版本，修改 `:lib` 时不得改为 `implementation` 或 `api`，也不引入额外运行时依赖。
-- 对外仅暴露 `FNetwork`、`NetworkState`、`debounceNoneNetwork`、`awaitNetworkConnected`、`awaitNetwork`，内部实现函数与辅助属性保持 `internal` 或 `private`，修改公开 API 时保持现有签名、`@JvmStatic` 注解与默认参数的兼容性。
+- `:lib` 运行时仅依赖 `androidx.startup`，对 `androidx.annotation` 与 `kotlinx-coroutines-android` 使用 `compileOnly` 以避免传递额外依赖版本，修改 `:lib` 时不得改为 `implementation` 或 `api`，也不引入额外运行时依赖。
+- 对外仅暴露 `FNetwork`、`NetworkState`、`debounceNoneNetwork`、`awaitNetworkConnected`、`awaitNetwork`（仅面向 API 26+ 的 `networkFlow`、`networksFlow` 与 `awaitNetwork` 标注 `@RequiresApi(Build.VERSION_CODES.O)`），内部实现函数与辅助属性保持 `internal` 或 `private`，修改公开 API 时保持现有签名、`@JvmStatic` 注解与默认参数的兼容性。
 - `LibInitializer` 通过 `InitializationProvider` 默认仅在主进程自动初始化，非主进程使用前必须手动调用 `FNetwork.init(context)`。
 - `FNetwork.init(context)` 仅在 `context.applicationContext` 非空时更新 `@Volatile` 的 `_context`，未初始化即访问网络接口会直接抛出 `IllegalStateException`。
 - `NetworkState.isConnected` 仅表示是否存在系统网络连接（`id.isNotEmpty()`，即非 `NetworkStateNone`），不校验是否具备外网访问能力。

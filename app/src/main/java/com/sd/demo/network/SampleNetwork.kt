@@ -1,5 +1,6 @@
 package com.sd.demo.network
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -14,10 +15,12 @@ import kotlinx.coroutines.launch
 class SampleNetwork : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    lifecycleScope.launch {
-      FNetwork.networkFlow
-        .debounceNoneNetwork()
-        .collect { networkState -> networkState.log() }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      lifecycleScope.launch {
+        FNetwork.networkFlow
+          .debounceNoneNetwork()
+          .collect { networkState -> networkState.log() }
+      }
     }
   }
 }

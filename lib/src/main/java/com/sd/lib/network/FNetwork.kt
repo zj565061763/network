@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
@@ -24,11 +25,13 @@ object FNetwork {
   }
 
   /** 当前网络状态，要求 Android 8.0（API 26）及以上 */
+  @get:RequiresApi(Build.VERSION_CODES.O)
   val networkFlow: Flow<NetworkState> by lazy {
     defaultNetworkFlow(_connectivityManager)
   }
 
   /** 所有网络状态，要求 Android 8.0（API 26）及以上 */
+  @get:RequiresApi(Build.VERSION_CODES.O)
   val networksFlow: Flow<List<NetworkState>> by lazy {
     allNetworksFlow(_connectivityManager)
   }

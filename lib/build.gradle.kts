@@ -26,6 +26,7 @@ android {
 
 dependencies {
   implementation(libs.androidx.startup)
+  compileOnly(libs.androidx.annotation)
   compileOnly(libs.kotlinx.coroutines)
 }
 
