@@ -13,10 +13,11 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
+/** 网络状态获取与监听 */
 @SuppressLint("StaticFieldLeak")
 object FNetwork {
 
-  /** 网络是否已连接 */
+  /** 网络是否已连接（仅表示存在网络连接，不校验外网连通性） */
   val isConnectedFlow: Flow<Boolean> by lazy {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       networkFlow.map { it.isConnected }.distinctUntilChanged()
@@ -60,11 +61,24 @@ object FNetwork {
   fun currentNetworkState(): NetworkState {
     return _connectivityManager.currentNetworkState() ?: NetworkStateNone
   }
+
+  /** 网络是否已连接，如果未连接则防抖延迟 [timeoutMillis] 毫秒 */
+  fun isConnectedDebouncedFlow(timeoutMillis: Long = 500): Flow<Boolean> {
+    return if (timeoutMillis > 0L) {
+      @OptIn(FlowPreview::class)
+      isConnectedFlow.debounce { if (!it) timeoutMillis else 0 }.distinctUntilChanged()
+    } else {
+      isConnectedFlow
+    }
+  }
 }
 
-/** 如果无网络则[debounce]超时[timeoutMillis]毫秒 */
-@OptIn(FlowPreview::class)
+/** 如果无网络则防抖延迟 [timeoutMillis] 毫秒 */
 fun Flow<NetworkState>.debounceNoneNetwork(timeoutMillis: Long = 500): Flow<NetworkState> {
-  return debounce { if (it == NetworkStateNone) timeoutMillis else 0 }
-    .distinctUntilChanged()
+  return if (timeoutMillis > 0L) {
+    @OptIn(FlowPreview::class)
+    debounce { if (!it.isConnected) timeoutMillis else 0 }.distinctUntilChanged()
+  } else {
+    this
+  }
 }

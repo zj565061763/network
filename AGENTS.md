@@ -47,8 +47,8 @@
 - 所有 `NetworkCallback` 回调方法内均不调用 `getNetworkCapabilities` 等同步方法以避免跨进程查询竞态，`defaultNetworkFlow` 与 `allNetworksFlow` 仅通过 `onCapabilitiesChanged` 与 `onLost` 更新状态，因此 `networkFlow`、`networksFlow` 与 `awaitNetwork` 仅面向 Android 8.0（API 26+），在 API 24–25 上不做 `onAvailable` 兼容兜底。
 - `defaultNetworkFlow` 使用 `registerDefaultNetworkCallback` 跟踪系统默认网络，收到 `onCapabilitiesChanged` 时更新状态，收到 `onLost` 时置为 `NetworkStateNone`。
 - `allNetworksFlow` 使用 `NetworkRequest.Builder().build()` 注册回调并以 `MutableMap<Network, NetworkState>` 维护所有已连接网络，注册成功且回调尚未到达时先发射 `emptyList()` 以保持单一数据源（避免多网络或 VPN 下列表跳变），仅在注册失败重试期间回填 `currentNetworkState()` 快照。
-- `FNetwork.isConnectedFlow`（及 `awaitNetworkConnected()`）兼容至 `minSdk = 24`：API 26+ 直接由 `networkFlow.map { it.isConnected }.distinctUntilChanged()` 派生以复用默认网络回调，API 24–25 则使用 `legacyConnectedFlow` 通过 `registerDefaultNetworkCallback` 监听默认网络的 `onAvailable` 与 `onLost`。
-- `debounceNoneNetwork` 仅对等于 `NetworkStateNone` 的状态延迟 `timeoutMillis`（默认 `500` 毫秒）、对其余状态延迟 `0` 毫秒并接 `distinctUntilChanged()`，用于过滤网络切换瞬间的短暂断连抖动。
+- `FNetwork.isConnectedFlow`（及 `isConnectedDebouncedFlow`、`awaitNetworkConnected()`）兼容至 `minSdk = 24`：API 26+ 直接由 `networkFlow.map { it.isConnected }.distinctUntilChanged()` 派生以复用默认网络回调，API 24–25 则使用 `legacyConnectedFlow` 通过 `registerDefaultNetworkCallback` 监听默认网络的 `onAvailable` 与 `onLost`。
+- `debounceNoneNetwork` 与 `FNetwork.isConnectedDebouncedFlow` 仅对无网络状态（`!it.isConnected` 或 `!it`）延迟 `timeoutMillis`（默认 `500` 毫秒，`timeoutMillis <= 0` 时直接返回原流）、对已连接状态延迟 `0` 毫秒并接 `distinctUntilChanged()`，用于过滤网络切换瞬间的短暂断连抖动。
 - `NetworkState` 为 `data class`（包含 `network.toString()` 生成的 `id` 与三种传输类型标志），`distinctUntilChanged()` 与 `NetworkStateNone` 判等均依赖其结构相等性，增删构造属性时需同步评估对去重、防抖及 `copy` / `componentN` 二进制兼容性的影响。
 
 ## 验证与发布

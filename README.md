@@ -43,14 +43,25 @@ data class NetworkState(
   /** 是否具备有线以太网传输类型，对应 [NetworkCapabilities.TRANSPORT_ETHERNET] */
   val hasTransportEthernet: Boolean,
 ) {
-  /** 网络是否已连接 */
+  /** 网络是否已连接（仅表示存在网络连接，不校验外网连通性） */
   val isConnected: Boolean get() = id.isNotEmpty()
+}
+```
+
+# 监听网络是否已连接
+
+```kotlin
+lifecycleScope.launch {
+  // 无防抖可使用 FNetwork.isConnectedFlow
+  FNetwork.isConnectedDebouncedFlow().collect { isConnected ->
+    // 监听网络是否已连接
+  }
 }
 ```
 
 # 监听当前网络状态
 
-- 要求 Android 8.0（API 26）及以上（仅监听是否已连接可使用支持 API 24+ 的 `FNetwork.isConnectedFlow`）。
+- 要求 Android 8.0（API 26）及以上（仅监听是否已连接可使用支持 API 24+ 的 `FNetwork.isConnectedFlow` 或 `FNetwork.isConnectedDebouncedFlow()`）。
 
 ```kotlin
 lifecycleScope.launch {
@@ -81,6 +92,6 @@ lifecycleScope.launch {
 /** 如果当前网络未连接，则挂起直到网络连接 */
 suspend fun awaitNetworkConnected()
 
-/** 如果当前网络不满足[condition]，则挂起直到满足[condition]，要求 Android 8.0（API 26）及以上 */
+/** 如果当前网络不满足 [condition]，则挂起直到满足 [condition]，要求 Android 8.0（API 26）及以上 */
 suspend fun awaitNetwork(condition: (NetworkState) -> Boolean)
 ```

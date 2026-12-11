@@ -16,7 +16,7 @@ data class NetworkState(
   /** 是否具备有线以太网传输类型，对应 [NetworkCapabilities.TRANSPORT_ETHERNET] */
   val hasTransportEthernet: Boolean,
 ) {
-  /** 网络是否已连接 */
+  /** 网络是否已连接（仅表示存在网络连接，不校验外网连通性） */
   val isConnected: Boolean get() = id.isNotEmpty()
 }
 
